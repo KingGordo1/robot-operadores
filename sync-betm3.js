@@ -35,7 +35,7 @@ function obtenerFechasSemana() {
     await page.fill('input[type="password"]', process.env.BETM3_PASS);
 
     console.log('1b. Haciendo clic en Ingresar...');
-    const btnIngresar = page.locator('input[value*="Ingresar" i], button:has-text("Ingresar"), a:has-text("Ingresar"), span:has-text("Ingresar")').first();
+   const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible, span:has-text("Ingresar"):visible').first();
     await btnIngresar.click();
 
     await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
