@@ -38,7 +38,15 @@ function obtenerFechasSemana() {
    const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible, span:has-text("Ingresar"):visible').first();
     await btnIngresar.click();
 
-    await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
+await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(2000);
+    console.log('URL después de Ingresar:', page.url());
+
+    if (page.url().includes('seguridad')) {
+      const textoPantalla = await page.locator('body').innerText();
+      console.log('⚠️ MENSAJE EN PANTALLA DE SEGURIDAD:\n', textoPantalla.slice(0, 600));
+      process.exit(1);
+    }
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
 
     // 2. Abrir menú lateral si Reportes no está visible e ir a General de Ventas
