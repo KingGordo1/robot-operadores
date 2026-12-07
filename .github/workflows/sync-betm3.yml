@@ -1,0 +1,31 @@
+name: Sincronizar BETM3
+
+on:
+  workflow_dispatch:
+    inputs:
+      fecha_desde:
+        description: 'Fecha desde (DD/MM/YYYY) - opcional'
+        required: false
+      fecha_hasta:
+        description: 'Fecha hasta (DD/MM/YYYY) - opcional'
+        required: false
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm init -y && npm install playwright
+      - run: npx playwright install chromium
+      - name: Ejecutar Robot BETM3
+        env:
+          BETM3_USER: ${{ secrets.BETM3_USER }}
+          BETM3_PASS: ${{ secrets.BETM3_PASS }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
+          FIREBASE_SECRET: ${{ secrets.FIREBASE_SECRET }}
+          FECHA_DESDE: ${{ github.event.inputs.fecha_desde }}
+          FECHA_HASTA: ${{ github.event.inputs.fecha_hasta }}
+        run: node sync-betm3.js
