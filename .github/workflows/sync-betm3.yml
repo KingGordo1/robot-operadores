@@ -18,12 +18,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm init -y && npm install playwright
+      - run: npm init -y && npm install playwright imapflow mailparser
       - run: npx playwright install chromium
       - name: Ejecutar Robot BETM3
         env:
           BETM3_USER: ${{ secrets.BETM3_USER }}
           BETM3_PASS: ${{ secrets.BETM3_PASS }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASS: ${{ secrets.GMAIL_APP_PASS }}
           FIREBASE_DB_URL: ${{ secrets.FIREBASE_DB_URL }}
           FIREBASE_SECRET: ${{ secrets.FIREBASE_SECRET }}
           FECHA_DESDE: ${{ github.event.inputs.fecha_desde }}
