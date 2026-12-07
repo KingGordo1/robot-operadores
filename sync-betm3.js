@@ -92,6 +92,10 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
   const page = await browser.newPage();
 
   try {
+    page.on('dialog', async d => {
+  console.log('🚨 ALERTA DE BETM3:', d.message());
+  await d.accept();
+});
     // 1. Iniciar sesión en BETM3
     console.log('1. Entrando a BETM3...');
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -106,6 +110,10 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
       .locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible')
       .first()
       .click();
+    await page.waitForTimeout(1000);
+if (page.url() === 'https://betm3.com/') {
+  await page.keyboard.press('Enter');
+}
 
 await page.waitForURL(url => url.href !== 'https://betm3.com/', { timeout: 15000 }).catch(() => {});
 await page.waitForLoadState('networkidle').catch(() => {});
