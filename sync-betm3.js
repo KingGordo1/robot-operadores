@@ -140,19 +140,24 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
     }
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
 
-    // 2. Abrir menú lateral si Reportes no está visible e ir a General de Ventas
+// 2. Esperar a que desaparezca la pantalla de carga (#loader-wrapper)
+    console.log('2a. Esperando que cargue el panel...');
+    await page.locator('#loader-wrapper').waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+
+    // Abrir menú lateral (≡) si Reportes no está visible
     const btnReportes = page.getByText('Reportes', { exact: false }).first();
     if (!(await btnReportes.isVisible())) {
       console.log('2b. Abriendo menú lateral (≡)...');
-      await page.locator('button:has(i.fa-bars):visible, button:has(.fa-bars):visible, .navbar-toggler:visible').first().click();
+      await page.locator('button:has(i.fa-bars), button:has(.fa-bars), .navbar-toggler, a:has(i.fa-bars)').first().click({ force: true });
       await page.waitForTimeout(1000);
     }
 
     console.log('3. Entrando a Reportes -> General de Ventas...');
-    await page.getByText('Reportes', { exact: false }).first().click();
-    await page.waitForTimeout(800);
-    await page.getByText('General de Ventas', { exact: false }).first().click();
-    await page.waitForTimeout(2000);
+    await page.getByText('Reportes', { exact: false }).first().click({ force: true });
+    await page.waitForTimeout(1000);
+    await page.getByText('General de Ventas', { exact: false }).first().click({ force: true });
+    await page.waitForTimeout(2500);
 
     // 3. Colocar fechas y consultar "En Pantalla"
     const { desde, hasta } = obtenerFechasSemana();
