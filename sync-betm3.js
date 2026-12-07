@@ -106,12 +106,12 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
 
     const momentoLogin = Date.now();
 // Escuchar qué responde el servidor de BETM3 al enviar el login
-    page.on('response', async res => {
-      if (res.request().method() === 'POST') {
-        console.log(`📡 POST ${res.status()} -> ${res.url()}`);
-      }
-    });
-
+page.on('response', async res => {
+   if (res.request().method() === 'POST') {
+     const body = await res.text().catch(() => '');
+     console.log(`📡 POST ${res.status()} -> ${res.url()} | RESPUESTA:`, body.slice(0, 300));
+   }
+ });
     console.log('1b. Haciendo clic en Ingresar...');
     const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible').first();
     await btnIngresar.click();
