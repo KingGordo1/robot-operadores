@@ -63,10 +63,11 @@ function obtenerFechasSemana() {
     await page.waitForTimeout(5000);
     console.log('URL real después de Ingresar:', page.url());
 
-    if (!page.url().includes('/pages/admin')) {
-      console.log('⚠️ No redirigió a /pages/admin.');
-      process.exit(1);
-    }
+if (!page.url().includes('/pages/admin')) {
+   const textoSeguridad = await page.locator('body').innerText();
+   console.log('⚠️ TEXTO EN /pages/seguridad/:\n', textoSeguridad.trim().slice(0, 1000));
+   process.exit(1);
+ }
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
 
     // 2. Abrir menú lateral si Reportes no está visible e ir a General de Ventas
