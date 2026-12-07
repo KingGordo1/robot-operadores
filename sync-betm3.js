@@ -107,7 +107,8 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
       .first()
       .click();
 
-    await page.waitForTimeout(4000);
+await page.waitForURL(url => url.href !== 'https://betm3.com/', { timeout: 15000 }).catch(() => {});
+await page.waitForLoadState('networkidle').catch(() => {});
 
     // 1c. Resolver verificación en dos pasos si BETM3 la solicita
     if (page.url().includes('seguridad')) {
