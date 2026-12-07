@@ -28,21 +28,17 @@ function obtenerFechasSemana() {
   try {
 // 1. Iniciar sesión en BETM3
     console.log('1. Entrando a BETM3...');
+    await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('https://betm3.com/', { waitUntil: 'networkidle' });
+
     await page.fill('input[type="text"], input[name*="user"], input[placeholder*="Usuario"]', process.env.BETM3_USER);
     await page.fill('input[type="password"]', process.env.BETM3_PASS);
-    await page.keyboard.press('Enter');
 
-    try {
-      await page.waitForURL('**/pages/admin/**', { timeout: 10000 });
-    } catch {
-      console.log('1b. Buscando botón visible de login...');
-      await page.locator('button:visible, a:visible, input[type="button"]:visible')
-        .filter({ hasText: /Entrar|Ingresar|Iniciar|Login|Acceder/i })
-        .first()
-        .click();
-      await page.waitForURL('**/pages/admin/**', { timeout: 15000 });
-    }
+    console.log('1b. Haciendo clic en Ingresar...');
+    const btnIngresar = page.locator('input[value*="Ingresar" i], button:has-text("Ingresar"), a:has-text("Ingresar"), span:has-text("Ingresar")').first();
+    await btnIngresar.click();
+
+    await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
 
     // 2. Abrir menú lateral si Reportes no está visible e ir a General de Ventas
