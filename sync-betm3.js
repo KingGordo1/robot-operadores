@@ -105,46 +105,46 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
     await page.locator('input[type="password"]:visible').first().fill(process.env.BETM3_PASS || '');
 
     const momentoLogin = Date.now();
-    console.log('1b. Haciendo clic en Ingresar...');
-    await page
-      .locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible')
-      .first()
-      .click();
-    await page.waitForTimeout(1000);
-if (page.url() === 'https://betm3.com/') {
-  await page.keyboard.press('Enter');
-}
+// Escuchar qué responde el servidor de BETM3 al enviar el login
+    page.on('response', async res => {
+      if (res.request().method() === 'POST') {
+        console.log(`📡 POST ${res.status()} -> ${res.url()}`);
+      }
+    });
 
-await page.waitForURL(url => url.href !== 'https://betm3.com/', { timeout: 15000 }).catch(() => {});
-await page.waitForLoadState('networkidle').catch(() => {});
+    console.log('1b. Haciendo clic en Ingresar...');
+    const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible').first();
+    await btnIngresar.click();
+
+    // Esperar cambio de URL; si no cambia en 5s, forzar envío del formulario
+    await page.waitForURL(url => url.href !== 'https://betm3.com/', { timeout: 5000 }).catch(async () => {
+      console.log('1c. Reintentando envío de formulario...');
+      await page.locator('input[type="password"]:visible').first().press('Enter');
+      await page.waitForURL(url => url.href !== 'https://betm3.com/', { timeout: 10000 }).catch(() => {});
+    });
+
+    await page.waitForLoadState('networkidle').catch(() => {});
 
     // 1c. Resolver verificación en dos pasos si BETM3 la solicita
     if (page.url().includes('seguridad')) {
       console.log('🔐 BETM3 pidió verificación en dos pasos. Leyendo código desde Gmail...');
       const codigo = await obtenerCodigoBetm3DeGmail(momentoLogin);
 
-      const inputsCodigo = page.locator(
-        'input:visible:not([type="checkbox"]):not([type="submit"]):not([type="button"])'
-      );
+      const inputsCodigo = page.locator('input:visible:not([type="checkbox"]):not([type="submit"]):not([type="button"])');
       const cantidadInputs = await inputsCodigo.count();
-
       if (cantidadInputs >= 6) {
-        for (let i = 0; i < 6; i++) {
-          await inputsCodigo.nth(i).fill(codigo[i]);
-        }
+        for (let i = 0; i < 6; i++) await inputsCodigo.nth(i).fill(codigo[i]);
       } else {
         await inputsCodigo.first().fill(codigo);
       }
 
-      await page
-        .locator('button:has-text("Verificar"):visible, input[value*="Verificar" i]:visible, a:has-text("Verificar"):visible')
-        .first()
-        .click();
-
+      await page.locator('button:has-text("Verificar"):visible, input[value*="Verificar" i]:visible, a:has-text("Verificar"):visible').first().click();
       await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
     }
 
     if (!page.url().includes('/pages/admin')) {
+      const avisos = await page.locator('.swal2-popup, .modal.show, .alert, .toast, [role="alert"]').allInnerTexts().catch(() => []);
+      console.log('⚠️ AVISOS EN PANTALLA:', avisos.join(' | ') || 'Ningún modal visible');
       throw new Error(`No se pudo entrar al panel. URL actual: ${page.url()}`);
     }
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
