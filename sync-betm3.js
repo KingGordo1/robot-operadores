@@ -30,7 +30,12 @@ function obtenerFechasSemana() {
     await page.goto('https://betm3.com/', { waitUntil: 'networkidle' });
     await page.fill('input[type="text"], input[name*="user"], input[placeholder*="Usuario"]', process.env.BETM3_USER);
     await page.fill('input[type="password"]', process.env.BETM3_PASS);
-    await page.click('button[type="submit"], input[type="submit"]');
+await page.keyboard.press('Enter');
+try {
+  await page.waitForURL('**/pages/admin/**', { timeout: 8000 });
+} catch {
+  await page.locator('button, a, input[type="button"]').filter({ hasText: /Entrar|Ingresar|Iniciar|Login|Acceder/i }).first().click();
+}
     await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
 
     // 2. Ir a Reportes -> General de Ventas
