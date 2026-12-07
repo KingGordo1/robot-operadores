@@ -26,31 +26,45 @@ function obtenerFechasSemana() {
   const page = await browser.newPage();
 
   try {
-// 1. Iniciar sesión en BETM3
+// Capturar cualquier alerta emergente (alert) de BETM3
+    page.on('dialog', async dialog => {
+      console.log('🚨 ALERTA DE BETM3:', dialog.message());
+      await dialog.dismiss();
+    });
+
+    // Verificar que los secretos existan (sin mostrar las claves)
+    console.log('Credenciales cargadas:', {
+      usuario: Boolean(process.env.BETM3_USER),
+      clave: Boolean(process.env.BETM3_PASS)
+    });
+
+    // 1. Iniciar sesión en BETM3
     console.log('1. Entrando a BETM3...');
     await page.setViewportSize({ width: 1366, height: 768 });
     await page.goto('https://betm3.com/', { waitUntil: 'networkidle' });
 
-    await page.fill('input[type="text"], input[name*="user"], input[placeholder*="Usuario"]', process.env.BETM3_USER);
-    await page.fill('input[type="password"]', process.env.BETM3_PASS);
+    await page.locator('input[type="text"]:visible').first().fill(process.env.BETM3_USER || '');
+    await page.locator('input[type="password"]:visible').first().fill(process.env.BETM3_PASS || '');
+
+    // Escuchar la respuesta del servidor al hacer clic en Ingresar
+    page.on('response', async res => {
+      if (res.request().method() === 'POST') {
+        try {
+          const txt = await res.text();
+          console.log(`📡 RESPUESTA POST (${res.status()}) ${res.url()}:`, txt.slice(0, 300));
+        } catch {}
+      }
+    });
 
     console.log('1b. Haciendo clic en Ingresar...');
-   const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible, span:has-text("Ingresar"):visible').first();
+    const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible').first();
     await btnIngresar.click();
 
-// Esperar hasta 10 segundos a que BETM3 cambie de página
-    try {
-      await page.waitForURL(url => url.href !== 'https://betm3.com/', { timeout: 10000 });
-    } catch {
-      // Si no cambió de página en 10 segundos, seguimos para leer el aviso en pantalla
-    }
-    await page.waitForLoadState('networkidle');
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(5000);
     console.log('URL real después de Ingresar:', page.url());
 
     if (!page.url().includes('/pages/admin')) {
-      const textoPantalla = await page.locator('body').innerText();
-      console.log('⚠️ NO ENTRÓ AL PANEL. TEXTO EN PANTALLA:\n', textoPantalla.slice(0, 800));
+      console.log('⚠️ No redirigió a /pages/admin.');
       process.exit(1);
     }
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
