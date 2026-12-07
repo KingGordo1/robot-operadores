@@ -26,23 +26,39 @@ function obtenerFechasSemana() {
   const page = await browser.newPage();
 
   try {
-    // 1. Iniciar sesión en BETM3
+// 1. Iniciar sesión en BETM3
+    console.log('1. Entrando a BETM3...');
     await page.goto('https://betm3.com/', { waitUntil: 'networkidle' });
     await page.fill('input[type="text"], input[name*="user"], input[placeholder*="Usuario"]', process.env.BETM3_USER);
     await page.fill('input[type="password"]', process.env.BETM3_PASS);
-await page.keyboard.press('Enter');
-try {
-  await page.waitForURL('**/pages/admin/**', { timeout: 8000 });
-} catch {
-  await page.locator('button, a, input[type="button"]').filter({ hasText: /Entrar|Ingresar|Iniciar|Login|Acceder/i }).first().click();
-}
-    await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
+    await page.keyboard.press('Enter');
 
-    // 2. Ir a Reportes -> General de Ventas
+    try {
+      await page.waitForURL('**/pages/admin/**', { timeout: 10000 });
+    } catch {
+      console.log('1b. Buscando botón visible de login...');
+      await page.locator('button:visible, a:visible, input[type="button"]:visible')
+        .filter({ hasText: /Entrar|Ingresar|Iniciar|Login|Acceder/i })
+        .first()
+        .click();
+      await page.waitForURL('**/pages/admin/**', { timeout: 15000 });
+    }
+    console.log('✅ 2. Login exitoso. URL actual:', page.url());
+
+    // 2. Abrir menú lateral si Reportes no está visible e ir a General de Ventas
+    const btnReportes = page.getByText('Reportes', { exact: false }).first();
+    if (!(await btnReportes.isVisible())) {
+      console.log('2b. Abriendo menú lateral (≡)...');
+      await page.locator('button:has(i.fa-bars), .navbar-toggler, button:has(.fa-bars), [class*="menu"]').first().click();
+      await page.waitForTimeout(1000);
+    }
+
+    console.log('3. Entrando a Reportes -> General de Ventas...');
     await page.getByText('Reportes', { exact: false }).first().click();
+    await page.waitForTimeout(800);
     await page.getByText('General de Ventas', { exact: false }).first().click();
     await page.waitForTimeout(1500);
-
+    
     // 3. Colocar fechas y consultar "En Pantalla"
     const { desde, hasta } = obtenerFechasSemana();
     const fechaDesde = process.env.FECHA_DESDE || desde;
