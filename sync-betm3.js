@@ -159,17 +159,24 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
     await page.getByText('General de Ventas', { exact: false }).first().click({ force: true });
     await page.waitForTimeout(2500);
 
-    // 3. Colocar fechas y consultar "En Pantalla"
+// 3. Esperar a que cargue la pestaña "General de Ventas" y colocar fechas
     const { desde, hasta } = obtenerFechasSemana();
     const fechaDesde = process.env.FECHA_DESDE || desde;
     const fechaHasta = process.env.FECHA_HASTA || hasta;
     console.log(`4. Consultando fechas: ${fechaDesde} al ${fechaHasta}...`);
 
-    const inputsFecha = page.locator('input[type="text"]:visible');
-    await inputsFecha.nth(0).fill(fechaDesde);
-    await inputsFecha.nth(1).fill(fechaHasta);
+    // Esperar a que aparezca el botón "En Pantalla" (confirma que abrió General de Ventas)
+    const btnEnPantalla = page.getByRole('button', { name: /En Pantalla/i }).first();
+    await btnEnPantalla.waitFor({ state: 'visible', timeout: 15000 });
 
-    await page.getByRole('button', { name: /En Pantalla/i }).click();
+    // Ubicar exactamente las casillas junto a "Fecha desde:" y "Fecha hasta:"
+    const inputDesde = page.locator('text=Fecha desde').locator('..').locator('input').first();
+    const inputHasta = page.locator('text=Fecha hasta').locator('..').locator('input').first();
+
+    await inputDesde.fill(fechaDesde);
+    await inputHasta.fill(fechaHasta);
+
+    await btnEnPantalla.click();
     await page.waitForTimeout(4000);
 
     // 4. Extraer datos de VES y USD
