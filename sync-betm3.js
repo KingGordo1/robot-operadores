@@ -1,4 +1,6 @@
 const { chromium } = require('playwright');
+const { ImapFlow } = require('imapflow');
+const { simpleParser } = require('mailparser');
 
 // Convierte "1.249.055,00" -> 1249055.00
 function parseNumVE(texto) {
@@ -10,7 +12,7 @@ function parseNumVE(texto) {
 // Calcula el lunes y domingo de la semana anterior en formato DD/MM/YYYY
 function obtenerFechasSemana() {
   const hoy = new Date();
-  const dia = hoy.getDay() || 7; // 1=Lun ... 7=Dom
+  const dia = hoy.getDay() || 7;
   const lunesPasado = new Date(hoy);
   lunesPasado.setDate(hoy.getDate() - dia - 6);
   const domingoPasado = new Date(lunesPasado);
@@ -21,23 +23,75 @@ function obtenerFechasSemana() {
   return { desde: fmt(lunesPasado), hasta: fmt(domingoPasado) };
 }
 
+// Lee el código de 6 dígitos enviado por BETM3 a Gmail
+async function obtenerCodigoBetm3DeGmail(timestampInicio) {
+  const client = new ImapFlow({
+    host: 'imap.gmail.com',
+    port: 993,
+    secure: true,
+    auth: {
+      user: process.env.GMAIL_USER,
+      pass: process.env.GMAIL_APP_PASS
+    },
+    logger: false
+  });
+
+  await client.connect();
+  try {
+    for (let intento = 1; intento <= 12; intento++) {
+      console.log(`📧 Buscando código de BETM3 en Gmail (intento ${intento}/12)...`);
+      const lock = await client.getMailboxLock('INBOX');
+      try {
+        const total = client.mailbox.exists;
+        if (total > 0) {
+          const inicio = Math.max(1, total - 9);
+          const mensajes = [];
+          for await (const msg of client.fetch(`${inicio}:*`, { envelope: true, source: true })) {
+            mensajes.push(msg);
+          }
+          mensajes.reverse();
+
+          for (const msg of mensajes) {
+            const fechaMsg = msg.envelope?.date ? new Date(msg.envelope.date).getTime() : 0;
+            const remitente = JSON.stringify(msg.envelope?.from || '').toLowerCase();
+            const asunto = (msg.envelope?.subject || '').toLowerCase();
+
+            const esReciente = fechaMsg >= timestampInicio - 120000;
+            const esDeBetm3 =
+              remitente.includes('betm3') ||
+              asunto.includes('betm3') ||
+              asunto.includes('código') ||
+              asunto.includes('codigo') ||
+              asunto.includes('verificaci');
+
+            if (esReciente && esDeBetm3) {
+              const parsed = await simpleParser(msg.source);
+              const textoLimpio =
+                (parsed.text || '') + ' ' + (parsed.html ? parsed.html.replace(/<[^>]+>/g, ' ') : '');
+              const match = textoLimpio.match(/\b(\d{6})\b/);
+              if (match) {
+                console.log('✅ Código de 6 dígitos encontrado en Gmail.');
+                return match[1];
+              }
+            }
+          }
+        }
+      } finally {
+        lock.release();
+      }
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+    throw new Error('No llegó ningún correo de BETM3 con código de 6 dígitos en 60 segundos.');
+  } finally {
+    await client.logout();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
 
   try {
-// Capturar cualquier alerta emergente (alert) de BETM3
-    page.on('dialog', async dialog => {
-      console.log('🚨 ALERTA DE BETM3:', dialog.message());
-      await dialog.dismiss();
-    });
-
-    // Verificar que los secretos existan (sin mostrar las claves)
-    console.log('Credenciales cargadas:', {
-      usuario: Boolean(process.env.BETM3_USER),
-      clave: Boolean(process.env.BETM3_PASS)
-    });
-
     // 1. Iniciar sesión en BETM3
     console.log('1. Entrando a BETM3...');
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -46,35 +100,51 @@ function obtenerFechasSemana() {
     await page.locator('input[type="text"]:visible').first().fill(process.env.BETM3_USER || '');
     await page.locator('input[type="password"]:visible').first().fill(process.env.BETM3_PASS || '');
 
-    // Escuchar la respuesta del servidor al hacer clic en Ingresar
-    page.on('response', async res => {
-      if (res.request().method() === 'POST') {
-        try {
-          const txt = await res.text();
-          console.log(`📡 RESPUESTA POST (${res.status()}) ${res.url()}:`, txt.slice(0, 300));
-        } catch {}
-      }
-    });
-
+    const momentoLogin = Date.now();
     console.log('1b. Haciendo clic en Ingresar...');
-    const btnIngresar = page.locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible').first();
-    await btnIngresar.click();
+    await page
+      .locator('input[value*="Ingresar" i]:visible, button:has-text("Ingresar"):visible, a:has-text("Ingresar"):visible')
+      .first()
+      .click();
 
-    await page.waitForTimeout(5000);
-    console.log('URL real después de Ingresar:', page.url());
+    await page.waitForTimeout(4000);
 
-if (!page.url().includes('/pages/admin')) {
-   const textoSeguridad = await page.locator('body').innerText();
-   console.log('⚠️ TEXTO EN /pages/seguridad/:\n', textoSeguridad.trim().slice(0, 1000));
-   process.exit(1);
- }
+    // 1c. Resolver verificación en dos pasos si BETM3 la solicita
+    if (page.url().includes('seguridad')) {
+      console.log('🔐 BETM3 pidió verificación en dos pasos. Leyendo código desde Gmail...');
+      const codigo = await obtenerCodigoBetm3DeGmail(momentoLogin);
+
+      const inputsCodigo = page.locator(
+        'input:visible:not([type="checkbox"]):not([type="submit"]):not([type="button"])'
+      );
+      const cantidadInputs = await inputsCodigo.count();
+
+      if (cantidadInputs >= 6) {
+        for (let i = 0; i < 6; i++) {
+          await inputsCodigo.nth(i).fill(codigo[i]);
+        }
+      } else {
+        await inputsCodigo.first().fill(codigo);
+      }
+
+      await page
+        .locator('button:has-text("Verificar"):visible, input[value*="Verificar" i]:visible, a:has-text("Verificar"):visible')
+        .first()
+        .click();
+
+      await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
+    }
+
+    if (!page.url().includes('/pages/admin')) {
+      throw new Error(`No se pudo entrar al panel. URL actual: ${page.url()}`);
+    }
     console.log('✅ 2. Login exitoso. URL actual:', page.url());
 
     // 2. Abrir menú lateral si Reportes no está visible e ir a General de Ventas
     const btnReportes = page.getByText('Reportes', { exact: false }).first();
     if (!(await btnReportes.isVisible())) {
       console.log('2b. Abriendo menú lateral (≡)...');
-      await page.locator('button:has(i.fa-bars), .navbar-toggler, button:has(.fa-bars), [class*="menu"]').first().click();
+      await page.locator('button:has(i.fa-bars):visible, button:has(.fa-bars):visible, .navbar-toggler:visible').first().click();
       await page.waitForTimeout(1000);
     }
 
@@ -82,19 +152,20 @@ if (!page.url().includes('/pages/admin')) {
     await page.getByText('Reportes', { exact: false }).first().click();
     await page.waitForTimeout(800);
     await page.getByText('General de Ventas', { exact: false }).first().click();
-    await page.waitForTimeout(1500);
-    
+    await page.waitForTimeout(2000);
+
     // 3. Colocar fechas y consultar "En Pantalla"
     const { desde, hasta } = obtenerFechasSemana();
     const fechaDesde = process.env.FECHA_DESDE || desde;
     const fechaHasta = process.env.FECHA_HASTA || hasta;
+    console.log(`4. Consultando fechas: ${fechaDesde} al ${fechaHasta}...`);
 
-    const inputsFecha = page.locator('input[type="text"]');
+    const inputsFecha = page.locator('input[type="text"]:visible');
     await inputsFecha.nth(0).fill(fechaDesde);
     await inputsFecha.nth(1).fill(fechaHasta);
 
     await page.getByRole('button', { name: /En Pantalla/i }).click();
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(4000);
 
     // 4. Extraer datos de VES y USD
     const monedas = [
@@ -105,12 +176,12 @@ if (!page.url().includes('/pages/admin')) {
     const resultados = [];
 
     for (const mon of monedas) {
-      const tabBtn = page.getByText(mon.tab, { exact: false });
+      const tabBtn = page.getByText(mon.tab, { exact: false }).first();
       if (await tabBtn.isVisible()) {
         await tabBtn.click();
         await page.waitForTimeout(1500);
 
-        const filas = await page.locator('table tbody tr').all();
+        const filas = await page.locator('table:visible tbody tr').all();
         for (const fila of filas) {
           const celdas = await fila.locator('td').allInnerTexts();
           if (celdas.length >= 6) {
@@ -133,11 +204,11 @@ if (!page.url().includes('/pages/admin')) {
       }
     }
 
-    console.log(`✅ Extraídos ${resultados.length} registros de BETM3.`);
+    console.log(`✅ 5. Extraídos ${resultados.length} registros de BETM3.`);
 
-    // 5. Enviar a un nodo temporal en Firebase para verificar antes de mezclar con 'ventas'
+    // 5. Guardar en Firebase
     const url = `${process.env.FIREBASE_DB_URL}/sincronizacion_betm3.json?auth=${process.env.FIREBASE_SECRET}`;
-    await fetch(url, {
+    const resp = await fetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -146,7 +217,11 @@ if (!page.url().includes('/pages/admin')) {
       })
     });
 
-    console.log('🚀 Datos guardados en Firebase (/sincronizacion_betm3).');
+    if (!resp.ok) {
+      throw new Error(`Error al guardar en Firebase: HTTP ${resp.status}`);
+    }
+
+    console.log('🚀 6. Datos guardados exitosamente en Firebase (/sincronizacion_betm3).');
   } catch (err) {
     console.error('❌ Error en el robot BETM3:', err);
     process.exit(1);
