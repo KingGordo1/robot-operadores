@@ -1,0 +1,110 @@
+const { chromium } = require('playwright');
+
+// Convierte "1.249.055,00" -> 1249055.00
+function parseNumVE(texto) {
+  if (!texto) return 0;
+  const limpio = texto.replace(/\./g, '').replace(',', '.').replace(/[^0-9.-]/g, '');
+  return parseFloat(limpio) || 0;
+}
+
+// Calcula el lunes y domingo de la semana anterior en formato DD/MM/YYYY
+function obtenerFechasSemana() {
+  const hoy = new Date();
+  const dia = hoy.getDay() || 7; // 1=Lun ... 7=Dom
+  const lunesPasado = new Date(hoy);
+  lunesPasado.setDate(hoy.getDate() - dia - 6);
+  const domingoPasado = new Date(lunesPasado);
+  domingoPasado.setDate(lunesPasado.getDate() + 6);
+
+  const fmt = (d) =>
+    `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  return { desde: fmt(lunesPasado), hasta: fmt(domingoPasado) };
+}
+
+(async () => {
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+
+  try {
+    // 1. Iniciar sesión en BETM3
+    await page.goto('https://betm3.com/', { waitUntil: 'networkidle' });
+    await page.fill('input[type="text"], input[name*="user"], input[placeholder*="Usuario"]', process.env.BETM3_USER);
+    await page.fill('input[type="password"]', process.env.BETM3_PASS);
+    await page.click('button[type="submit"], input[type="submit"]');
+    await page.waitForURL('**/pages/admin/**', { timeout: 20000 });
+
+    // 2. Ir a Reportes -> General de Ventas
+    await page.getByText('Reportes', { exact: false }).first().click();
+    await page.getByText('General de Ventas', { exact: false }).first().click();
+    await page.waitForTimeout(1500);
+
+    // 3. Colocar fechas y consultar "En Pantalla"
+    const { desde, hasta } = obtenerFechasSemana();
+    const fechaDesde = process.env.FECHA_DESDE || desde;
+    const fechaHasta = process.env.FECHA_HASTA || hasta;
+
+    const inputsFecha = page.locator('input[type="text"]');
+    await inputsFecha.nth(0).fill(fechaDesde);
+    await inputsFecha.nth(1).fill(fechaHasta);
+
+    await page.getByRole('button', { name: /En Pantalla/i }).click();
+    await page.waitForTimeout(3000);
+
+    // 4. Extraer datos de VES y USD
+    const monedas = [
+      { tab: 'Bolivar - VES', codigo: 'VES' },
+      { tab: 'Dolar - USD', codigo: 'USD' }
+    ];
+
+    const resultados = [];
+
+    for (const mon of monedas) {
+      const tabBtn = page.getByText(mon.tab, { exact: false });
+      if (await tabBtn.isVisible()) {
+        await tabBtn.click();
+        await page.waitForTimeout(1500);
+
+        const filas = await page.locator('table tbody tr').all();
+        for (const fila of filas) {
+          const celdas = await fila.locator('td').allInnerTexts();
+          if (celdas.length >= 6) {
+            const nombre = celdas[0].trim();
+            if (!nombre || nombre.toUpperCase().includes('TOTAL')) continue;
+
+            resultados.push({
+              operador: 'BETM3',
+              agenciaNombre: nombre,
+              moneda: mon.codigo,
+              montoVenta: parseNumVE(celdas[1]),
+              montoComision: parseNumVE(celdas[2]),
+              montoPremio: parseNumVE(celdas[3]),
+              montoParticipacion: parseNumVE(celdas[4]),
+              fechaDesde,
+              fechaHasta
+            });
+          }
+        }
+      }
+    }
+
+    console.log(`✅ Extraídos ${resultados.length} registros de BETM3.`);
+
+    // 5. Enviar a un nodo temporal en Firebase para verificar antes de mezclar con 'ventas'
+    const url = `${process.env.FIREBASE_DB_URL}/sincronizacion_betm3.json?auth=${process.env.FIREBASE_SECRET}`;
+    await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ultimaActualizacion: new Date().toISOString(),
+        registros: resultados
+      })
+    });
+
+    console.log('🚀 Datos guardados en Firebase (/sincronizacion_betm3).');
+  } catch (err) {
+    console.error('❌ Error en el robot BETM3:', err);
+    process.exit(1);
+  } finally {
+    await browser.close();
+  }
+})();
