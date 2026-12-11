@@ -183,17 +183,23 @@ page.on('response', async res => {
     const inputDesde = page.locator('text=Fecha desde').locator('..').locator('input').first();
     const inputHasta = page.locator('text=Fecha hasta').locator('..').locator('input').first();
 
-// Actualizar las fechas usando el calendario interno (jQuery / Datepicker) de BETM3
+// Actualizar las fechas usando un objeto Date real para bootstrap-datepicker
     await page.evaluate(({ desde, hasta }) => {
+      const aFechaObj = (str) => {
+        const [d, m, y] = str.split('/').map(Number);
+        return new Date(y, m - 1, d);
+      };
+
       const setFecha = (selector, valor) => {
         const el = document.querySelector(selector);
         if (!el) return;
         el.removeAttribute('readonly');
+        const fechaObj = aFechaObj(valor);
         if (window.jQuery) {
           const $el = window.jQuery(el);
           if (typeof $el.datepicker === 'function') {
-            $el.datepicker('update', valor);
-            $el.datepicker('setDate', valor);
+            $el.datepicker('setDate', fechaObj);
+            $el.datepicker('update', fechaObj);
           }
           $el.val(valor).trigger('change').trigger('changeDate');
         } else {
@@ -206,8 +212,6 @@ page.on('response', async res => {
       setFecha('input[name="fechaDesde"], .fechaDesde', desde);
       setFecha('input[name="fechaHasta"], .fechaHasta', hasta);
     }, { desde: fechaDesde, hasta: fechaHasta });
-
-    await page.waitForTimeout(800);
 
 // Cerrar cualquier ventana emergente (modal de novedades) que bloquee la pantalla
     await page.evaluate(() => {
