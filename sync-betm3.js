@@ -183,19 +183,31 @@ page.on('response', async res => {
     const inputDesde = page.locator('text=Fecha desde').locator('..').locator('input').first();
     const inputHasta = page.locator('text=Fecha hasta').locator('..').locator('input').first();
 
-await inputDesde.evaluate((el, val) => {
-  el.removeAttribute('readonly');
-  el.value = val;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-}, fechaDesde);
+// Actualizar las fechas usando el calendario interno (jQuery / Datepicker) de BETM3
+    await page.evaluate(({ desde, hasta }) => {
+      const setFecha = (selector, valor) => {
+        const el = document.querySelector(selector);
+        if (!el) return;
+        el.removeAttribute('readonly');
+        if (window.jQuery) {
+          const $el = window.jQuery(el);
+          if (typeof $el.datepicker === 'function') {
+            $el.datepicker('update', valor);
+            $el.datepicker('setDate', valor);
+          }
+          $el.val(valor).trigger('change').trigger('changeDate');
+        } else {
+          el.value = valor;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      };
 
-await inputHasta.evaluate((el, val) => {
-  el.removeAttribute('readonly');
-  el.value = val;
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-}, fechaHasta);
+      setFecha('input[name="fechaDesde"], .fechaDesde', desde);
+      setFecha('input[name="fechaHasta"], .fechaHasta', hasta);
+    }, { desde: fechaDesde, hasta: fechaHasta });
+
+    await page.waitForTimeout(800);
 
 // Cerrar cualquier ventana emergente (modal de novedades) que bloquee la pantalla
     await page.evaluate(() => {
