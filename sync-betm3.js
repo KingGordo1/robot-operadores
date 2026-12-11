@@ -197,7 +197,13 @@ await inputHasta.evaluate((el, val) => {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }, fechaHasta);
 
-    await btnEnPantalla.click();
+// Cerrar cualquier ventana emergente (modal de novedades) que bloquee la pantalla
+    await page.evaluate(() => {
+      document.querySelectorAll('.modal, .modal-backdrop').forEach(el => el.remove());
+      document.body.classList.remove('modal-open');
+    });
+
+    await btnEnPantalla.click({ force: true });
     await page.waitForTimeout(4000);
 
     // 4. Extraer datos de VES y USD
