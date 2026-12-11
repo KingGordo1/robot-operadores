@@ -38,10 +38,11 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
 
   await client.connect();
   try {
-    for (let intento = 1; intento <= 12; intento++) {
-      console.log(`📧 Buscando código de BETM3 en Gmail (intento ${intento}/12)...`);
+for (let intento = 1; intento <= 18; intento++) {
+      console.log(`📧 Buscando código de BETM3 en Gmail (intento ${intento}/18)...`);
       const lock = await client.getMailboxLock('INBOX');
       try {
+        await client.noop(); // Fuerza a Gmail a refrescar los correos recién llegados
         const total = client.mailbox.exists;
         if (total > 0) {
           const inicio = Math.max(1, total - 9);
@@ -56,7 +57,7 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
             const remitente = JSON.stringify(msg.envelope?.from || '').toLowerCase();
             const asunto = (msg.envelope?.subject || '').toLowerCase();
 
-            const esReciente = fechaMsg >= timestampInicio - 120000;
+            const esReciente = fechaMsg >= timestampInicio - 300000; // Margen de 5 minutos
             const esDeBetm3 =
               remitente.includes('betm3') ||
               asunto.includes('betm3') ||
@@ -81,7 +82,7 @@ async function obtenerCodigoBetm3DeGmail(timestampInicio) {
       }
       await new Promise((r) => setTimeout(r, 5000));
     }
-    throw new Error('No llegó ningún correo de BETM3 con código de 6 dígitos en 60 segundos.');
+    throw new Error('No llegó ningún correo de BETM3 con código de 6 dígitos en 90 segundos.');
   } finally {
     await client.logout();
   }
