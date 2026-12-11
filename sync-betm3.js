@@ -183,8 +183,19 @@ page.on('response', async res => {
     const inputDesde = page.locator('text=Fecha desde').locator('..').locator('input').first();
     const inputHasta = page.locator('text=Fecha hasta').locator('..').locator('input').first();
 
-    await inputDesde.fill(fechaDesde);
-    await inputHasta.fill(fechaHasta);
+await inputDesde.evaluate((el, val) => {
+  el.removeAttribute('readonly');
+  el.value = val;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}, fechaDesde);
+
+await inputHasta.evaluate((el, val) => {
+  el.removeAttribute('readonly');
+  el.value = val;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+}, fechaHasta);
 
     await btnEnPantalla.click();
     await page.waitForTimeout(4000);
